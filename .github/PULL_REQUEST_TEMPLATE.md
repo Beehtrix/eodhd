@@ -4,7 +4,7 @@
 
 ## Linked issue
 
-<!-- Use Fixes #N when this PR resolves an issue. -->
+<!-- Link the issue using any GitHub closing keyword (for example, Closes #N, Fixes #N, or Resolves #N). -->
 
 ## Verification
 
@@ -21,3 +21,4 @@
 ## AI-generated
 
 <!-- Yes or no. If yes, name the tool and note what it generated. -->
+
