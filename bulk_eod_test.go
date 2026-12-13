@@ -78,7 +78,10 @@ func TestBulkEodService_GetBulkEod_NonIntegerVolume(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decode failed: %v", err)
 			}
-			if len(items) != 1 || float64(items[0].Volume) != tc.want {
+			if len(items) != 1 {
+				t.Fatalf("got %d items, want 1", len(items))
+			}
+			if items[0].Volume != tc.want {
 				t.Fatalf("volume = %v, want %v", items[0].Volume, tc.want)
 			}
 		})
