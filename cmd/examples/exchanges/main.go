@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"github.com/paulschick/eodhd"
 	"log"
@@ -18,7 +19,7 @@ func main() {
 		log.Fatalf("error creating client: %s", err)
 	}
 
-	exchanges, res, err := client.ExchangesService.GetExchanges()
+	exchanges, res, err := client.ExchangesService.GetExchanges(context.Background())
 	if err != nil {
 		log.Fatal(err)
 	}

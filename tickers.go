@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
@@ -81,7 +82,8 @@ func NewTickerService(c RequestClient) *TickerService {
 }
 
 // GetTickers fetches all tickers listed on exchangeCode in the requested format.
-func (t *TickerService) GetTickers(exchangeCode string, format *RequestFormat) ([]*Ticker, *Response, error) {
+// Cancelling ctx ends the rate-limit wait, the request and any pending retry.
+func (t *TickerService) GetTickers(ctx context.Context, exchangeCode string, format *RequestFormat) ([]*Ticker, *Response, error) {
 	var reqForm RequestFormat
 	if format == nil {
 		reqForm = formatCSV
@@ -95,7 +97,7 @@ func (t *TickerService) GetTickers(exchangeCode string, format *RequestFormat) (
 		return nil, nil, err
 	}
 
-	req, err := t.c.NewGetRequest(u, nil)
+	req, err := t.c.NewGetRequest(ctx, u, nil)
 	if err != nil {
 		return nil, nil, err
 	}
