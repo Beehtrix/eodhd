@@ -29,7 +29,7 @@ git fetch origin master pull/N/head:pr-N
 git diff origin/master...pr-N
 ```
 
-Read the title, body, base branch, head SHA (`head.sha`, needed in step 6) and the whole diff. If the body names an issue (`Fixes #M`), read it with `gh api repos/{owner}/{repo}/issues/M`.
+Read the title, body, base branch, head SHA (`head.sha`, needed in step 6) and the whole diff. If the body names an issue with a GitHub closing keyword (for example, `Closes #M`, `Fixes #M`, or `Resolves #M`), read it with `gh api repos/{owner}/{repo}/issues/M`.
 
 Done when you have read every changed file in the diff and the linked issue.
 
@@ -100,3 +100,4 @@ gh api repos/{owner}/{repo}/pulls/N/reviews --method POST --input review.json
 - End `body` with `_Maintainer review by Claude Code, started by the maintainer._`
 
 Done when the POST returns the review's `id`. Then reply to the maintainer with the verdict and the review's `html_url`.
+
