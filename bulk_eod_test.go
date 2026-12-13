@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,7 +40,7 @@ func TestBulkEodService_GetBulkEod(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, resp, err := c.BulkEodService.GetBulkEod(GetPtrString("US"), GetFormatJson())
+	items, resp, err := c.BulkEodService.GetBulkEod(context.Background(), GetPtrString("US"), GetFormatJson())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestBulkEodService_GetBulkEod_NonIntegerVolume(t *testing.T) {
 			}
 
 			f := RequestFormat(tc.format)
-			items, _, err := c.BulkEodService.GetBulkEod(GetPtrString("CC"), &f)
+			items, _, err := c.BulkEodService.GetBulkEod(context.Background(), GetPtrString("CC"), &f)
 			if err != nil {
 				t.Fatalf("decode failed: %v", err)
 			}

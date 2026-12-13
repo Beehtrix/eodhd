@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"github.com/paulschick/eodhd"
 	"log"
@@ -18,7 +19,7 @@ func main() {
 		log.Fatalf("error creating client: %s", err)
 	}
 
-	data, resp, err := client.BulkEodService.GetBulkEod(eodhd.GetPtrString("US"), eodhd.GetFormatCsv())
+	data, resp, err := client.BulkEodService.GetBulkEod(context.Background(), eodhd.GetPtrString("US"), eodhd.GetFormatCsv())
 	if err != nil {
 		log.Fatalf("error getting bulk EOD response: %s", err)
 	}

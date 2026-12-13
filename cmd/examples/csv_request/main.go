@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"github.com/paulschick/eodhd"
 	"log"
@@ -21,7 +22,7 @@ func main() {
 
 	from := time.Date(2024, 4, 1, 1, 0, 0, 0, time.Local)
 
-	data, res, err := client.OhlcvService.GetOhlcv("AAPL", eodhd.GetPtrString("US"), eodhd.GetFormatCsv(), eodhd.GetPtrTime(from), nil)
+	data, res, err := client.OhlcvService.GetOhlcv(context.Background(), "AAPL", eodhd.GetPtrString("US"), eodhd.GetFormatCsv(), eodhd.GetPtrTime(from), nil)
 	if err != nil {
 		log.Fatal(err)
 	}

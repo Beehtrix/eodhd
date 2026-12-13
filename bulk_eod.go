@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
@@ -90,14 +91,15 @@ func NewBulkEodService(c RequestClient) *BulkEodService {
 }
 
 // GetBulkEod fetches the last day's bulk end-of-day data for the given exchange and format.
-func (b *BulkEodService) GetBulkEod(exchange *string, format *RequestFormat) ([]*BulkEod, *Response, error) {
+// Cancelling ctx ends the rate-limit wait, the request and any pending retry.
+func (b *BulkEodService) GetBulkEod(ctx context.Context, exchange *string, format *RequestFormat) ([]*BulkEod, *Response, error) {
 	params := NewBulkEodParams(b.c.GetApiToken(), exchange, format)
 	u, err := params.BuildPath(b.c.GetBaseUrl())
 	if err != nil {
 		return nil, nil, err
 	}
 
-	req, err := b.c.NewGetRequest(u, nil)
+	req, err := b.c.NewGetRequest(ctx, u, nil)
 	if err != nil {
 		return nil, nil, err
 	}

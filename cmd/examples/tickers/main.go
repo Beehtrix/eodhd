@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"github.com/paulschick/eodhd"
 	"log"
@@ -18,7 +19,7 @@ func main() {
 		log.Fatalf("error creating client: %s", err)
 	}
 
-	tickers, res, err := client.TickerService.GetTickers("US", eodhd.GetFormatCsv())
+	tickers, res, err := client.TickerService.GetTickers(context.Background(), "US", eodhd.GetFormatCsv())
 	if err != nil {
 		log.Fatal(err)
 	}
