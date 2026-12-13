@@ -19,7 +19,7 @@ type BulkEod struct {
 	Low           float64 `csv:"Low" json:"low"`
 	Close         float64 `csv:"Close" json:"close"`
 	AdjustedClose float64 `csv:"Adjusted_close" json:"adjusted_close"`
-	Volume        int     `csv:"Volume" json:"volume"`
+	Volume        float64 `csv:"Volume" json:"volume"`
 }
 
 // BulkEodParams holds query parameters for the Bulk EOD endpoint.
