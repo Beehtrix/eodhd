@@ -33,7 +33,7 @@ go test ./...
 
 - `gofmt -l .` prints nothing.
 - `go vet ./...` and `go test ./...` pass.
-- Keep the pull request to one focused change and link the issue with `Fixes #N`.
+- Keep the pull request to one focused change and link the issue with a GitHub closing keyword (for example, `Closes #N`, `Fixes #N`, or `Resolves #N`).
 - For new behavior or a bug fix, add a test that fails against the old code.
 - Do not open dependency-update or translation pull requests.
 - Disclose in the pull request description if an AI agent wrote the change.
@@ -46,7 +46,9 @@ The maintainer reviews pull requests against this list.
 - Use GoDoc comments on all exported types and functions
 - Keep functions focused and small
 
-## Git Commits
+## Git Commits (Maintainer Commits Only)
+
+The commit message format rules below apply only to the maintainer's own commits; contributor commits may include a body and trailers.
 
 - One-line commit messages only (no body, no additional comments)
 - No attribution lines (no Co-Authored-By, no Signed-off-by)
@@ -55,3 +57,4 @@ The maintainer reviews pull requests against this list.
 ## Where to Find Work
 
 See the [open issues labelled good first issue](https://github.com/paulschick/eodhd/labels/good%20first%20issue) for scoped contributions. Check for an existing pull request before starting.
+
