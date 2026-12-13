@@ -83,7 +83,7 @@ client, err := eodhd.NewClient(
 )
 ```
 
-Transient `429` and `5xx` responses are retried automatically with jittered backoff.
+The client retries `429` and `5xx` responses up to five times. It honors a valid `Retry-After` header on `429` and `503` responses, up to 60 seconds per retry. Otherwise, the default wait is a random 250 ms to 1 s multiplied by the retry number, starting at 1.
 
 ### Timeouts
 

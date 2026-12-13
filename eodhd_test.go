@@ -560,3 +560,93 @@ func TestClient_Do_TimesOutOnStalledServer(t *testing.T) {
 		t.Fatal("call did not return; the request has no timeout")
 	}
 }
+
+func TestClient_RetryBackoff(t *testing.T) {
+	for _, tc := range []struct {
+		name, retryAfter string
+		status           int
+		min, max         time.Duration
+	}{
+		{"rate limited with header", "3", http.StatusTooManyRequests, 3 * time.Second, 0},
+		{"service unavailable with header", "3", http.StatusServiceUnavailable, 3 * time.Second, 0},
+		{"rate limited without header", "", http.StatusTooManyRequests, 50 * time.Millisecond, 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			hits := make(chan time.Time, 3)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits <- time.Now()
+				if len(hits) == 1 {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				_, _ = w.Write([]byte(`[]`))
+			}))
+			defer srv.Close()
+			c, err := NewClient("test-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.setBaseUrl(srv.URL); err != nil {
+				t.Fatal(err)
+			}
+			c.client.RetryWaitMin = 50 * time.Millisecond
+			c.client.RetryWaitMax = 100 * time.Millisecond
+			if _, _, err := c.ExchangesService.GetExchanges(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(hits); got != 2 {
+				t.Fatalf("got %d requests, want 2", got)
+			}
+			first, second := <-hits, <-hits
+			if gap := second.Sub(first); gap < tc.min || tc.max > 0 && gap > tc.max {
+				t.Errorf("retry delay %v outside expected bounds (minimum %v, maximum %v)", gap, tc.min, tc.max)
+			}
+		})
+	}
+}
+
+func TestRetryBackoffFallbackBounds(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	minDelay, maxDelay := 25*time.Millisecond, 35*time.Millisecond
+	for attempt := 0; attempt < c.client.RetryMax; attempt++ {
+		retry := time.Duration(attempt + 1)
+		lower, upper := minDelay*retry, maxDelay*retry
+		if got := c.client.Backoff(minDelay, maxDelay, attempt, nil); got < lower || got > upper {
+			t.Errorf("retry %d: delay %v outside %v to %v", retry, got, lower, upper)
+		}
+	}
+}
+
+func TestRetryBackoffCapsServerDelay(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, header string
+		status       int
+	}{
+		{"seconds", "3600", http.StatusTooManyRequests},
+		{"HTTP date", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{
+				StatusCode: tc.status,
+				Header:     http.Header{"Retry-After": {tc.header}},
+			}
+			// Check the delay through the client's configured callback without sleeping.
+			got := c.client.Backoff(c.client.RetryWaitMin, c.client.RetryWaitMax, 0, resp)
+			if want := 60 * time.Second; got != want {
+				t.Errorf("retry delay = %v, want %v", got, want)
+			}
+		})
+	}
+}
