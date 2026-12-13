@@ -356,7 +356,9 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		// The response headers are still worth reading: a body that stops
+		// short says nothing about the status or the rate limit.
+		return response, err
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
@@ -366,15 +368,18 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 		}
 	}
 
+	// A body that does not decode still came with a status and rate-limit
+	// headers, so the response goes back with the error, as on the APIError
+	// path. A caller that only needs the status no longer has to guard nil.
 	if format == formatCSV {
 		err = gocsv.UnmarshalBytes(bodyBytes, data)
 		if err != nil {
-			return nil, err
+			return response, err
 		}
 	} else {
 		err = json.Unmarshal(bodyBytes, data)
 		if err != nil {
-			return nil, err
+			return response, err
 		}
 	}
 
