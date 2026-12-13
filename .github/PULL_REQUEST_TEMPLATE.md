@@ -21,4 +21,3 @@
 ## AI-generated
 
 <!-- Yes or no. If yes, name the tool and note what it generated. -->
-

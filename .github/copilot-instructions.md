@@ -10,4 +10,3 @@ Choose an open issue, check for an existing pull request, and reproduce the beha
 - For new behavior or a bug fix, add a test that fails against the old code.
 - Do not open dependency-update or translation pull requests.
 - Disclose in the pull request description if an AI agent wrote the change.
-

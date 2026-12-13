@@ -100,4 +100,3 @@ gh api repos/{owner}/{repo}/pulls/N/reviews --method POST --input review.json
 - End `body` with `_Maintainer review by Claude Code, started by the maintainer._`
 
 Done when the POST returns the review's `id`. Then reply to the maintainer with the verdict and the review's `html_url`.
-

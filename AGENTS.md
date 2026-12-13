@@ -57,4 +57,3 @@ The commit message format rules below apply only to the maintainer's own commits
 ## Where to Find Work
 
 See the [open issues labelled good first issue](https://github.com/paulschick/eodhd/labels/good%20first%20issue) for scoped contributions. Check for an existing pull request before starting.
-
