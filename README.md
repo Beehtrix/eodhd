@@ -83,6 +83,14 @@ client, err := eodhd.NewClient(
 
 Transient `429` and `5xx` responses are retried automatically with jittered backoff.
 
+### Timeouts
+
+Each HTTP attempt, including reading the response body, is limited to `DefaultTimeout` (60 seconds). `SetTimeout(d)` changes the limit, and `SetTimeout(0)` removes it. `NewClient` returns an error for a negative value. A request that times out returns an error and is not retried.
+
+```go
+client, err := eodhd.NewClient(apiToken, eodhd.SetTimeout(2*time.Minute))
+```
+
 ### API Token
 
 EODHD accepts the token only as the `api_token` query parameter, so every request URL carries it over HTTPS. The client masks it as `api_token=REDACTED` everywhere it hands a URL back to you: in errors that include the request URL, such as connection failures, and in `resp.Request.URL`. If you build requests yourself with `NewGetRequest` or `Do`, or log URLs in your own transport, redact the token there too.

@@ -3,7 +3,10 @@
 
 package eodhd
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // ClientOption configures a Client when passed to NewClient.
 type ClientOption func(*Client) error
@@ -19,6 +22,19 @@ func SetPercentOfRateLimit(maxPercent float64) ClientOption {
 		burst := 1 - maxPercent
 		c.maxPercentOfLimit = maxPercent
 		c.limiterBurst = burst
+		return nil
+	}
+}
+
+// SetTimeout sets the time limit for each HTTP attempt, including reading the
+// response body. A request that times out returns an error and is not retried.
+// Zero means no limit. NewClient returns an error if timeout is negative.
+func SetTimeout(timeout time.Duration) ClientOption {
+	return func(c *Client) error {
+		if timeout < 0 {
+			return errors.New("timeout must not be negative")
+		}
+		c.client.HTTPClient.Timeout = timeout
 		return nil
 	}
 }
