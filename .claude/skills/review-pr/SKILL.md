@@ -29,7 +29,7 @@ git fetch origin master pull/N/head:pr-N
 git diff origin/master...pr-N
 ```
 
-Read the title, body, base branch, head SHA (`head.sha`, needed in step 6) and the whole diff. If the body names an issue (`Fixes #M`), read it with `gh api repos/{owner}/{repo}/issues/M`.
+Read the title, body, base branch, head SHA (`head.sha`, needed in step 6) and the whole diff. If the body names an issue with a GitHub closing keyword (for example, `Closes #M`, `Fixes #M`, or `Resolves #M`), read it with `gh api repos/{owner}/{repo}/issues/M`.
 
 Done when you have read every changed file in the diff and the linked issue.
 

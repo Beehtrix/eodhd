@@ -1,6 +1,7 @@
 package eodhd
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -83,7 +84,7 @@ func TestOhlcvService_GetOhlcv(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, resp, err := c.OhlcvService.GetOhlcv("AAPL", GetPtrString("US"), GetFormatJson(), nil, nil)
+	items, resp, err := c.OhlcvService.GetOhlcv(context.Background(), "AAPL", GetPtrString("US"), GetFormatJson(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

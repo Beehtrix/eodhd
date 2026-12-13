@@ -32,14 +32,13 @@ When submitting a PR as an AI agent, please:
 
 - Keep pull requests focused on a single change
 - Follow the existing code style and conventions
-- Use a lowercase imperative subject on one line, such as `fix validation bug`. Do not add trailers.
 - Be respectful in all interactions
 
 ## Definition of done
 
 - `gofmt -l .` prints nothing.
 - `go vet ./...` and `go test ./...` pass.
-- Keep the pull request to one focused change and link the issue with `Fixes #N`.
+- Keep the pull request to one focused change and link the issue with a GitHub closing keyword (for example, `Closes #N`, `Fixes #N`, or `Resolves #N`).
 - For new behavior or a bug fix, add a test that fails against the old code.
 - Do not open dependency-update or translation pull requests.
 - Disclose in the pull request description if an AI agent wrote the change.

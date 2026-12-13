@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"fmt"
 	"github.com/google/go-querystring/query"
 	"net/url"
@@ -91,7 +92,8 @@ func NewOhlcvService(c RequestClient) *OhlcvService {
 }
 
 // GetOhlcv fetches historical end-of-day OHLCV bars for symbol on countryCode within the optional date range.
-func (o *OhlcvService) GetOhlcv(symbol string, countryCode *string, format *RequestFormat, from, to *time.Time) ([]*Ohlcv, *Response, error) {
+// Cancelling ctx ends the rate-limit wait, the request and any pending retry.
+func (o *OhlcvService) GetOhlcv(ctx context.Context, symbol string, countryCode *string, format *RequestFormat, from, to *time.Time) ([]*Ohlcv, *Response, error) {
 	var f *RequestFormat
 	if format == nil {
 		f = GetFormatCsv()
@@ -119,7 +121,7 @@ func (o *OhlcvService) GetOhlcv(symbol string, countryCode *string, format *Requ
 		return nil, nil, err
 	}
 
-	req, err := o.c.NewGetRequest(reqUrl, nil)
+	req, err := o.c.NewGetRequest(ctx, reqUrl, nil)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -17,6 +17,7 @@ go get github.com/paulschick/eodhd
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -33,6 +34,7 @@ func main() {
 
 	from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	bars, resp, err := client.OhlcvService.GetOhlcv(
+		context.Background(),
 		"AAPL",
 		eodhd.GetPtrString("US"),
 		eodhd.GetFormatJson(),
@@ -52,10 +54,10 @@ func main() {
 
 | Service | Method | Description |
 |---------|--------|-------------|
-| `client.OhlcvService` | `GetOhlcv(symbol, countryCode, format, from, to)` | Historical end-of-day OHLCV bars for a single ticker |
-| `client.BulkEodService` | `GetBulkEod(exchange, format)` | Bulk end-of-day prices for an entire exchange |
-| `client.TickerService` | `GetTickers(exchangeCode, format)` | List of all tickers traded on an exchange |
-| `client.ExchangesService` | `GetExchanges()` | List of all supported financial exchanges |
+| `client.OhlcvService` | `GetOhlcv(ctx, symbol, countryCode, format, from, to)` | Historical end-of-day OHLCV bars for a single ticker |
+| `client.BulkEodService` | `GetBulkEod(ctx, exchange, format)` | Bulk end-of-day prices for an entire exchange |
+| `client.TickerService` | `GetTickers(ctx, exchangeCode, format)` | List of all tickers traded on an exchange |
+| `client.ExchangesService` | `GetExchanges(ctx)` | List of all supported financial exchanges |
 
 More runnable examples are available in [`cmd/examples/`](cmd/examples/).
 
@@ -81,7 +83,7 @@ client, err := eodhd.NewClient(
 )
 ```
 
-The client retries `429` and `5xx` responses up to five times. It honors a valid `Retry-After` header on `429` and `503` responses, up to 60 seconds per retry. Otherwise, it waits a random 250 ms to 1 s before each retry.
+The client retries `429` and `5xx` responses up to five times. It honors a valid `Retry-After` header on `429` and `503` responses, up to 60 seconds per retry. Otherwise, the default wait is a random 250 ms to 1 s multiplied by the retry number, starting at 1.
 
 ### Timeouts
 
@@ -89,6 +91,20 @@ Each HTTP attempt, including reading the response body, is limited to `DefaultTi
 
 ```go
 client, err := eodhd.NewClient(apiToken, eodhd.SetTimeout(2*time.Minute))
+```
+
+### Cancellation
+
+Every service method takes a `context.Context` as its first argument. Cancelling it, or reaching its deadline, ends the wait on the rate limiter, the request in flight and any pending retry. The returned error then matches the context's error with `errors.Is`. A limiter wait that would run past the deadline returns at once with an error that matches `context.DeadlineExceeded`.
+
+```go
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+
+exchanges, _, err := client.ExchangesService.GetExchanges(ctx)
+if errors.Is(err, context.DeadlineExceeded) {
+	// the call took longer than 10 seconds
+}
 ```
 
 ### API Token

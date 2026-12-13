@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -42,7 +43,7 @@ func TestTickerService_GetTickers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tickers, resp, err := c.TickerService.GetTickers("US", GetFormatJson())
+	tickers, resp, err := c.TickerService.GetTickers(context.Background(), "US", GetFormatJson())
 	if err != nil {
 		t.Fatal(err)
 	}
