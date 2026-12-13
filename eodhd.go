@@ -44,6 +44,10 @@ const (
 	DefaultBurstPercent     = 0.25
 )
 
+// DefaultTimeout is the time limit a new Client puts on each HTTP attempt,
+// including reading the response body, unless SetTimeout overrides it.
+const DefaultTimeout = 60 * time.Second
+
 // GetFormatCsv returns a pointer to the CSV request format.
 func GetFormatCsv() *RequestFormat {
 	f := formatCSV
@@ -120,7 +124,7 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 			return retryablehttp.LinearJitterBackoff(1*time.Second, 2*time.Second, attemptNum, resp)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
-		HTTPClient:   cleanhttp.DefaultClient(),
+		HTTPClient:   &http.Client{Transport: cleanhttp.DefaultTransport(), Timeout: DefaultTimeout},
 		RetryWaitMin: 250 * time.Millisecond,
 		RetryWaitMax: 1 * time.Second,
 		RetryMax:     5,

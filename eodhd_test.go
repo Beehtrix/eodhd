@@ -452,3 +452,78 @@ func TestClient_Do_ResponseRequestURLRedactsToken(t *testing.T) {
 		})
 	}
 }
+
+func TestNewClient_DefaultTimeout(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.client.HTTPClient.Timeout; got != DefaultTimeout || got <= 0 {
+		t.Errorf("HTTPClient.Timeout = %v, want DefaultTimeout (%v), which must be positive", got, DefaultTimeout)
+	}
+}
+
+func TestSetTimeout(t *testing.T) {
+	cases := []struct {
+		name    string
+		timeout time.Duration
+		wantErr bool
+	}{
+		{name: "positive", timeout: 5 * time.Second},
+		{name: "zero_disables", timeout: 0},
+		{name: "negative", timeout: -time.Second, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := NewClient("test-token", SetTimeout(tc.timeout))
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected an error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.client.HTTPClient.Timeout; got != tc.timeout {
+				t.Errorf("HTTPClient.Timeout = %v, want %v", got, tc.timeout)
+			}
+		})
+	}
+}
+
+func TestClient_Do_TimesOutOnStalledServer(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	c, err := NewClient("test-token", SetTimeout(200*time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.setBaseUrl(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := c.ExchangesService.GetExchanges()
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		var netErr net.Error
+		if !errors.As(err, &netErr) || !netErr.Timeout() {
+			t.Fatalf("err = %v, want a net.Error with Timeout() true", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("call did not return; the request has no timeout")
+	}
+}
