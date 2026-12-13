@@ -120,8 +120,9 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 			}
 			return false, nil
 		},
-		Backoff: func(_, _ time.Duration, attemptNum int, resp *http.Response) time.Duration {
-			return retryablehttp.LinearJitterBackoff(1*time.Second, 2*time.Second, attemptNum, resp)
+		Backoff: func(minWait, maxWait time.Duration, _ int, resp *http.Response) time.Duration {
+			// Keep fallback jitter within the configured range on every retry.
+			return retryablehttp.RateLimitLinearJitterBackoff(minWait, maxWait, 0, resp)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
 		HTTPClient:   &http.Client{Transport: cleanhttp.DefaultTransport(), Timeout: DefaultTimeout},
