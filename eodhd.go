@@ -89,6 +89,7 @@ type Client struct {
 }
 
 // NewClient creates a new EODHD API client with the given API token and optional configuration.
+// Reuse the client across requests to take advantage of its connection pool.
 func NewClient(token string, options ...ClientOption) (*Client, error) {
 	if strings.TrimSpace(token) == "" {
 		return nil, errors.New("api token must not be empty")
@@ -107,6 +108,8 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 		return nil, err
 	}
 
+	httpClient := cleanhttp.DefaultPooledClient()
+	httpClient.Timeout = DefaultTimeout
 	client.client = &retryablehttp.Client{
 		CheckRetry: func(ctx context.Context, resp *http.Response, err error) (bool, error) {
 			if ctx.Err() != nil {
@@ -124,7 +127,7 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 			return retryablehttp.LinearJitterBackoff(1*time.Second, 2*time.Second, attemptNum, resp)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
-		HTTPClient:   &http.Client{Transport: cleanhttp.DefaultTransport(), Timeout: DefaultTimeout},
+		HTTPClient:   httpClient,
 		RetryWaitMin: 250 * time.Millisecond,
 		RetryWaitMax: 1 * time.Second,
 		RetryMax:     5,
@@ -334,8 +337,8 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	}
 
 	defer func() {
-		_ = resp.Body.Close()
 		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
 	}()
 
 	response := newResponse(resp)
