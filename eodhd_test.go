@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -270,6 +271,38 @@ func TestClient_Do_PacesRequestsAfterFirstResponse(t *testing.T) {
 	minElapsed := time.Duration(paced-1) * 50 * time.Millisecond * 9 / 10
 	if elapsed < minElapsed {
 		t.Errorf("%d requests after the first took %v, want at least %v", paced, elapsed, minElapsed)
+	}
+}
+
+func TestClient_ReusesConnections(t *testing.T) {
+	var connections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var data []*Ohlcv
+		if _, err := c.Do(req, &data); err != nil {
+			t.Fatalf("request %d: %v", i+1, err)
+		}
+	}
+	if got := connections.Load(); got != 1 {
+		t.Fatalf("5 sequential requests opened %d connections, want 1", got)
 	}
 }
 
