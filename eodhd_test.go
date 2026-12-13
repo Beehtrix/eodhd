@@ -588,3 +588,30 @@ func TestRetryBackoffFallbackBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryBackoffCapsServerDelay(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, header string
+		status       int
+	}{
+		{"seconds", "3600", http.StatusTooManyRequests},
+		{"HTTP date", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{
+				StatusCode: tc.status,
+				Header:     http.Header{"Retry-After": {tc.header}},
+			}
+			// Check the delay through the client's configured callback without sleeping.
+			got := c.client.Backoff(c.client.RetryWaitMin, c.client.RetryWaitMax, 0, resp)
+			if want := 60 * time.Second; got != want {
+				t.Errorf("retry delay = %v, want %v", got, want)
+			}
+		})
+	}
+}

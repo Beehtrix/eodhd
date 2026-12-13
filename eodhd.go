@@ -48,6 +48,9 @@ const (
 // including reading the response body, unless SetTimeout overrides it.
 const DefaultTimeout = 60 * time.Second
 
+// maxRetryDelay caps the wait before a single retry, independently of the HTTP timeout.
+const maxRetryDelay = 60 * time.Second
+
 // GetFormatCsv returns a pointer to the CSV request format.
 func GetFormatCsv() *RequestFormat {
 	f := formatCSV
@@ -122,7 +125,7 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 		},
 		Backoff: func(minWait, maxWait time.Duration, _ int, resp *http.Response) time.Duration {
 			// Keep fallback jitter within the configured range on every retry.
-			return retryablehttp.RateLimitLinearJitterBackoff(minWait, maxWait, 0, resp)
+			return min(retryablehttp.RateLimitLinearJitterBackoff(minWait, maxWait, 0, resp), maxRetryDelay)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
 		HTTPClient:   &http.Client{Transport: cleanhttp.DefaultTransport(), Timeout: DefaultTimeout},
