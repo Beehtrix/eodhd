@@ -38,3 +38,13 @@ func SetTimeout(timeout time.Duration) ClientOption {
 		return nil
 	}
 }
+
+// SetBaseURL sets the base URL API requests are sent to, so a client can point
+// at an httptest.Server, a proxy or a mirror of the API instead of
+// https://eodhd.com/api/. A trailing slash is added when missing. NewClient
+// returns an error if the URL cannot be parsed.
+func SetBaseURL(baseURL string) ClientOption {
+	return func(c *Client) error {
+		return c.setBaseUrl(baseURL)
+	}
+}
