@@ -322,6 +322,8 @@ func (e *APIError) Error() string {
 
 // Do executes req and unmarshals the CSV or JSON response body into data.
 // It returns an *APIError when the API responds with a non-2xx status.
+// The returned *Response is non-nil whenever an HTTP response is received,
+// including when reading or decoding the body fails.
 // The returned Response's Request.URL, and errors that carry the request URL
 // such as transport failures, have the api_token value replaced with REDACTED.
 //
@@ -383,12 +385,12 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	if format == formatCSV {
 		err = gocsv.UnmarshalBytes(bodyBytes, data)
 		if err != nil {
-			return response, err
+			return response, fmt.Errorf("eodhd: decode %s response: %w", format, err)
 		}
 	} else {
 		err = json.Unmarshal(bodyBytes, data)
 		if err != nil {
-			return response, err
+			return response, fmt.Errorf("eodhd: decode %s response: %w", format, err)
 		}
 	}
 
