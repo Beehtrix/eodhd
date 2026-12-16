@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"github.com/google/go-querystring/query"
 	"net/url"
 )
@@ -69,13 +70,14 @@ func NewExchangesService(c RequestClient) *ExchangesService {
 }
 
 // GetExchanges fetches the list of all supported exchanges from EODHD.
-func (e *ExchangesService) GetExchanges() ([]*Exchange, *Response, error) {
+// Cancelling ctx ends the rate-limit wait, the request and any pending retry.
+func (e *ExchangesService) GetExchanges(ctx context.Context) ([]*Exchange, *Response, error) {
 	exchangeParams := NewExchangeParams(e.c.GetApiToken())
 	u, err := exchangeParams.BuildPath(e.c.GetBaseUrl())
 	if err != nil {
 		return nil, nil, err
 	}
-	req, err := e.c.NewGetRequest(u, nil)
+	req, err := e.c.NewGetRequest(ctx, u, nil)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -48,6 +48,9 @@ const (
 // including reading the response body, unless SetTimeout overrides it.
 const DefaultTimeout = 60 * time.Second
 
+// maxRetryDelay caps the wait before a single retry, independently of the HTTP timeout.
+const maxRetryDelay = 60 * time.Second
+
 // GetFormatCsv returns a pointer to the CSV request format.
 func GetFormatCsv() *RequestFormat {
 	f := formatCSV
@@ -62,7 +65,7 @@ func GetFormatJson() *RequestFormat {
 
 // RequestClient defines the HTTP client operations used by API services.
 type RequestClient interface {
-	NewGetRequest(requestUrl string, headers *map[string]string) (*retryablehttp.Request, error)
+	NewGetRequest(ctx context.Context, requestUrl string, headers *map[string]string) (*retryablehttp.Request, error)
 	Do(req *retryablehttp.Request, data interface{}) (*Response, error)
 	GetApiToken() string
 	GetBaseUrl() *url.URL
@@ -89,6 +92,7 @@ type Client struct {
 }
 
 // NewClient creates a new EODHD API client with the given API token and optional configuration.
+// Reuse the client across requests to take advantage of its connection pool.
 func NewClient(token string, options ...ClientOption) (*Client, error) {
 	if strings.TrimSpace(token) == "" {
 		return nil, errors.New("api token must not be empty")
@@ -107,6 +111,8 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 		return nil, err
 	}
 
+	httpClient := cleanhttp.DefaultPooledClient()
+	httpClient.Timeout = DefaultTimeout
 	client.client = &retryablehttp.Client{
 		CheckRetry: func(ctx context.Context, resp *http.Response, err error) (bool, error) {
 			if ctx.Err() != nil {
@@ -120,11 +126,11 @@ func NewClient(token string, options ...ClientOption) (*Client, error) {
 			}
 			return false, nil
 		},
-		Backoff: func(_, _ time.Duration, attemptNum int, resp *http.Response) time.Duration {
-			return retryablehttp.LinearJitterBackoff(1*time.Second, 2*time.Second, attemptNum, resp)
+		Backoff: func(minWait, maxWait time.Duration, attemptNum int, resp *http.Response) time.Duration {
+			return min(retryablehttp.RateLimitLinearJitterBackoff(minWait, maxWait, attemptNum, resp), maxRetryDelay)
 		},
 		ErrorHandler: retryablehttp.PassthroughErrorHandler,
-		HTTPClient:   &http.Client{Transport: cleanhttp.DefaultTransport(), Timeout: DefaultTimeout},
+		HTTPClient:   httpClient,
 		RetryWaitMin: 250 * time.Millisecond,
 		RetryWaitMax: 1 * time.Second,
 		RetryMax:     5,
@@ -191,7 +197,8 @@ func (c *Client) setBaseUrl(urlStr string) error {
 }
 
 // NewGetRequest constructs a retryable HTTP GET request with the client's User-Agent and optional headers.
-func (c *Client) NewGetRequest(requestUrl string, headers *map[string]string) (*retryablehttp.Request, error) {
+// Do honors ctx: cancelling it ends the rate-limit wait, the request and any pending retry.
+func (c *Client) NewGetRequest(ctx context.Context, requestUrl string, headers *map[string]string) (*retryablehttp.Request, error) {
 	reqHeaders := make(http.Header)
 	if c.UserAgent != "" {
 		reqHeaders.Set("User-Agent", c.UserAgent)
@@ -203,7 +210,7 @@ func (c *Client) NewGetRequest(requestUrl string, headers *map[string]string) (*
 		}
 	}
 
-	req, err := retryablehttp.NewRequest("GET", requestUrl, nil)
+	req, err := retryablehttp.NewRequestWithContext(ctx, http.MethodGet, requestUrl, nil)
 	if err != nil {
 		return nil, redactTokenInError(err)
 	}
@@ -320,10 +327,12 @@ func (e *APIError) Error() string {
 //
 // The first response that carries an X-RateLimit-Limit header configures the
 // client's rate limiter. Every later call waits on that limiter before it sends
-// its request, and returns the context's error if the wait is cancelled.
+// its request. If the context ends first, or its deadline comes before the
+// limiter would allow the request, Do returns an error that matches the
+// context's error with errors.Is.
 func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, error) {
 	if limiter := c.limiter.Load(); limiter != nil {
-		if err := limiter.Wait(req.Context()); err != nil {
+		if err := waitForLimiter(req.Context(), limiter); err != nil {
 			return nil, err
 		}
 	}
@@ -334,8 +343,8 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	}
 
 	defer func() {
-		_ = resp.Body.Close()
 		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
 	}()
 
 	response := newResponse(resp)
@@ -379,4 +388,22 @@ func (c *Client) Do(req *retryablehttp.Request, data interface{}) (*Response, er
 	}
 
 	return response, err
+}
+
+// waitForLimiter waits until limiter allows one request. The limiter refuses
+// at once, with an error of its own, when ctx's deadline comes before the
+// request would be allowed. That error is wrapped with
+// context.DeadlineExceeded, so callers can match it with errors.Is.
+func waitForLimiter(ctx context.Context, limiter *rate.Limiter) error {
+	err := limiter.Wait(ctx)
+	if err == nil {
+		return nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if _, ok := ctx.Deadline(); ok {
+		return fmt.Errorf("%w: %v", context.DeadlineExceeded, err)
+	}
+	return err
 }
