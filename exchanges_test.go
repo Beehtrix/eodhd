@@ -1,6 +1,7 @@
 package eodhd
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -42,7 +43,7 @@ func TestExchangesService_GetExchanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	exchanges, resp, err := c.ExchangesService.GetExchanges()
+	exchanges, resp, err := c.ExchangesService.GetExchanges(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

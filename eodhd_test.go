@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -62,7 +63,7 @@ func TestClient_Do_ErrorStatusCodes(t *testing.T) {
 			c.client.RetryMax = 0
 			c.client.Logger = nil
 
-			req, err := c.NewGetRequest(srv.URL+"/test?fmt=json", nil)
+			req, err := c.NewGetRequest(context.Background(), srv.URL+"/test?fmt=json", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +143,7 @@ func TestClient_NewGetRequest(t *testing.T) {
 	}
 
 	headers := map[string]string{"X-Custom": "value"}
-	req, err := c.NewGetRequest("https://eodhd.com/api/test", &headers)
+	req, err := c.NewGetRequest(context.Background(), "https://eodhd.com/api/test", &headers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestClient_Do_JSONAndCSV(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		req, err := c.NewGetRequest(context.Background(), srv.URL+"/eod/AAPL.US?fmt=json", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +216,7 @@ func TestClient_Do_JSONAndCSV(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=csv", nil)
+		req, err := c.NewGetRequest(context.Background(), srv.URL+"/eod/AAPL.US?fmt=csv", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +248,7 @@ func TestClient_Do_PacesRequestsAfterFirstResponse(t *testing.T) {
 
 	do := func() {
 		t.Helper()
-		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		req, err := c.NewGetRequest(context.Background(), srv.URL+"/eod/AAPL.US?fmt=json", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -273,6 +274,38 @@ func TestClient_Do_PacesRequestsAfterFirstResponse(t *testing.T) {
 	}
 }
 
+func TestClient_ReusesConnections(t *testing.T) {
+	var connections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		req, err := c.NewGetRequest(context.Background(), srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var data []*Ohlcv
+		if _, err := c.Do(req, &data); err != nil {
+			t.Fatalf("request %d: %v", i+1, err)
+		}
+	}
+	if got := connections.Load(); got != 1 {
+		t.Fatalf("5 sequential requests opened %d connections, want 1", got)
+	}
+}
+
 func TestClient_Do_WithoutRateLimitHeader(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -286,7 +319,7 @@ func TestClient_Do_WithoutRateLimitHeader(t *testing.T) {
 	}
 
 	for i := 0; i < 3; i++ {
-		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		req, err := c.NewGetRequest(context.Background(), srv.URL+"/eod/AAPL.US?fmt=json", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -316,12 +349,12 @@ func TestClient_Do_ZeroPercentOfRateLimitDoesNotBlock(t *testing.T) {
 	defer cancel()
 
 	for i := 0; i < 30; i++ {
-		req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?fmt=json", nil)
+		req, err := c.NewGetRequest(ctx, srv.URL+"/eod/AAPL.US?fmt=json", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var data []*Ohlcv
-		if _, err := c.Do(req.WithContext(ctx), &data); err != nil {
+		if _, err := c.Do(req, &data); err != nil {
 			t.Fatalf("request %d: %v", i+1, err)
 		}
 	}
@@ -341,7 +374,7 @@ func TestClient_Do_TransportErrorRedactsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, _, err = c.OhlcvService.GetOhlcv("AAPL", nil, nil, nil, nil)
+	_, _, err = c.OhlcvService.GetOhlcv(context.Background(), "AAPL", nil, nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected a transport error")
 	}
@@ -377,15 +410,15 @@ func TestClient_Do_ContextDeadlineErrorRedactsToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := c.NewGetRequest(srv.URL+"/eod/AAPL.US?api_token="+token+"&fmt=json", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	req, err := c.NewGetRequest(ctx, srv.URL+"/eod/AAPL.US?api_token="+token+"&fmt=json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
 
 	var data []*Ohlcv
-	_, err = c.Do(req.WithContext(ctx), &data)
+	_, err = c.Do(req, &data)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
@@ -401,7 +434,7 @@ func TestClient_NewGetRequest_ParseErrorRedactsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = c.NewGetRequest("http://[::1/eod/AAPL.US?api_token="+token, nil)
+	_, err = c.NewGetRequest(context.Background(), "http://[::1/eod/AAPL.US?api_token="+token, nil)
 	if err == nil {
 		t.Fatal("expected a URL parse error")
 	}
@@ -438,7 +471,7 @@ func TestClient_Do_ResponseRequestURLRedactsToken(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, resp, _ := c.ExchangesService.GetExchanges()
+			_, resp, _ := c.ExchangesService.GetExchanges(context.Background())
 			if resp == nil || resp.Request == nil {
 				t.Fatal("expected a response with its request")
 			}
@@ -513,7 +546,7 @@ func TestClient_Do_TimesOutOnStalledServer(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := c.ExchangesService.GetExchanges()
+		_, _, err := c.ExchangesService.GetExchanges(context.Background())
 		done <- err
 	}()
 
@@ -525,5 +558,95 @@ func TestClient_Do_TimesOutOnStalledServer(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("call did not return; the request has no timeout")
+	}
+}
+
+func TestClient_RetryBackoff(t *testing.T) {
+	for _, tc := range []struct {
+		name, retryAfter string
+		status           int
+		min, max         time.Duration
+	}{
+		{"rate limited with header", "3", http.StatusTooManyRequests, 3 * time.Second, 0},
+		{"service unavailable with header", "3", http.StatusServiceUnavailable, 3 * time.Second, 0},
+		{"rate limited without header", "", http.StatusTooManyRequests, 50 * time.Millisecond, 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			hits := make(chan time.Time, 3)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits <- time.Now()
+				if len(hits) == 1 {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				_, _ = w.Write([]byte(`[]`))
+			}))
+			defer srv.Close()
+			c, err := NewClient("test-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.setBaseUrl(srv.URL); err != nil {
+				t.Fatal(err)
+			}
+			c.client.RetryWaitMin = 50 * time.Millisecond
+			c.client.RetryWaitMax = 100 * time.Millisecond
+			if _, _, err := c.ExchangesService.GetExchanges(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(hits); got != 2 {
+				t.Fatalf("got %d requests, want 2", got)
+			}
+			first, second := <-hits, <-hits
+			if gap := second.Sub(first); gap < tc.min || tc.max > 0 && gap > tc.max {
+				t.Errorf("retry delay %v outside expected bounds (minimum %v, maximum %v)", gap, tc.min, tc.max)
+			}
+		})
+	}
+}
+
+func TestRetryBackoffFallbackBounds(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	minDelay, maxDelay := 25*time.Millisecond, 35*time.Millisecond
+	for attempt := 0; attempt < c.client.RetryMax; attempt++ {
+		retry := time.Duration(attempt + 1)
+		lower, upper := minDelay*retry, maxDelay*retry
+		if got := c.client.Backoff(minDelay, maxDelay, attempt, nil); got < lower || got > upper {
+			t.Errorf("retry %d: delay %v outside %v to %v", retry, got, lower, upper)
+		}
+	}
+}
+
+func TestRetryBackoffCapsServerDelay(t *testing.T) {
+	c, err := NewClient("test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, header string
+		status       int
+	}{
+		{"seconds", "3600", http.StatusTooManyRequests},
+		{"HTTP date", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{
+				StatusCode: tc.status,
+				Header:     http.Header{"Retry-After": {tc.header}},
+			}
+			// Check the delay through the client's configured callback without sleeping.
+			got := c.client.Backoff(c.client.RetryWaitMin, c.client.RetryWaitMax, 0, resp)
+			if want := 60 * time.Second; got != want {
+				t.Errorf("retry delay = %v, want %v", got, want)
+			}
+		})
 	}
 }
