@@ -4,6 +4,7 @@
 package eodhd
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,20 +13,38 @@ import (
 // A client built for a fake server needs to point at it: SetBaseURL is the
 // exported way, because setBaseUrl is not reachable from another package.
 func TestSetBaseURL(t *testing.T) {
+	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("{}"))
+		gotPath = r.URL.Path
+		_, _ = w.Write([]byte(`[{"Name":"US","Code":"US"}]`))
 	}))
 	defer srv.Close()
 
-	c, err := NewClient("token", SetBaseURL(srv.URL))
+	c, err := NewClient("token", SetBaseURL(srv.URL+"/api"))
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	if got, want := c.GetBaseUrl().String(), srv.URL+"/"; got != want {
+	if got, want := c.GetBaseUrl().String(), srv.URL+"/api/"; got != want {
 		t.Fatalf("base URL = %q, want %q", got, want)
 	}
 
-	if _, err := NewClient("token", SetBaseURL("://bad")); err == nil {
-		t.Fatal("NewClient accepted a base URL it cannot parse")
+	exchanges, resp, err := c.ExchangesService.GetExchanges(context.Background())
+	if err != nil {
+		t.Fatalf("GetExchanges: %v", err)
+	}
+	if got, want := gotPath, "/api/exchanges-list/"; got != want {
+		t.Fatalf("request path = %q, want %q", got, want)
+	}
+	if resp == nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("response = %+v, want status 200", resp)
+	}
+	if len(exchanges) != 1 || exchanges[0].Code != "US" {
+		t.Fatalf("exchanges = %+v, want the US exchange", exchanges)
+	}
+
+	for _, bad := range []string{"", "not a url", "/relative/only", "://bad"} {
+		if _, err := NewClient("token", SetBaseURL(bad)); err == nil {
+			t.Errorf("NewClient accepted base URL %q", bad)
+		}
 	}
 }
